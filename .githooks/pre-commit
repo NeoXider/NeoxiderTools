@@ -1,0 +1,39 @@
+#!/bin/sh
+# Shared pre-commit guard for all Neoxider repos.
+# Checks the staged diff; exits 1 to reject the commit.
+
+fail=0
+
+# 1. Reject the local-only unity-mcp package line.
+if git diff --cached --diff-filter=ACM -U0 -- Packages/manifest.json \
+   | grep -E '^\+' | grep -q 'com\.coplaydev\.unity-mcp'; then
+    echo "pre-commit: REJECTED - Packages/manifest.json adds 'com.coplaydev.unity-mcp'." >&2
+    echo "  That package is local-only tooling; it must not be committed." >&2
+    fail=1
+fi
+
+# 2. Reject MIRROR / EDGEGAP scripting defines in ProjectSettings.asset.
+# Unity writes defines per-platform on their own lines, so any added line
+# containing either token in this file is treated as a define change.
+if git diff --cached --diff-filter=ACM -U0 -- ProjectSettings/ProjectSettings.asset \
+   | grep -E '^\+' | grep -E 'MIRROR|EDGEGAP' >/dev/null; then
+    echo "pre-commit: REJECTED - ProjectSettings.asset adds MIRROR or EDGEGAP to scriptingDefineSymbols." >&2
+    echo "  These defines are local-only and must not be committed." >&2
+    fail=1
+fi
+
+# 3. Warn (do not reject) on a newly added .meta file whose asset is missing.
+# Unity generates .meta files itself; a hand-written orphan is the risk.
+for meta in $(git diff --cached --name-only --diff-filter=A | grep '\.meta$'); do
+    asset="${meta%.meta}"
+    if ! git ls-files --error-unmatch "$asset" >/dev/null 2>&1 \
+       && [ ! -e "$asset" ]; then
+        echo "pre-commit: WARNING - $meta has no matching asset file ($asset)." >&2
+    fi
+done
+
+if [ "$fail" -ne 0 ]; then
+    echo "pre-commit: fix the staged changes or ask the owner before bypassing." >&2
+    exit 1
+fi
+exit 0

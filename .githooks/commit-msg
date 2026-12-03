@@ -1,0 +1,17 @@
+#!/bin/sh
+# Shared commit-msg guard: reject AI-attribution trailer lines.
+msg="$1"
+
+if grep -qiE 'co-authored-by:' "$msg"; then
+    echo "commit-msg: REJECTED - message contains 'Co-Authored-By:'." >&2
+    echo "  Commits are authored as Neoxider without co-author trailers." >&2
+    exit 1
+fi
+
+if grep -qiE 'generated with' "$msg"; then
+    echo "commit-msg: REJECTED - message contains 'Generated with'." >&2
+    echo "  Remove AI-attribution lines from the commit message." >&2
+    exit 1
+fi
+
+exit 0
